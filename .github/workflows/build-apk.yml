@@ -1,0 +1,111 @@
+name: Build Couple MT APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    name: Build Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.4'
+          channel: stable
+          cache: true
+
+      - name: Decode google-services.json from GitHub Secret
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "::error::Missing GitHub Secret GOOGLE_SERVICES_JSON_BASE64. Add it in Repo Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+
+      - name: Create .env from GitHub Secrets
+        env:
+          ONESIGNAL_APP_ID: ${{ secrets.ONESIGNAL_APP_ID }}
+          ONESIGNAL_REST_API_KEY: ${{ secrets.ONESIGNAL_REST_API_KEY }}
+          CLOUD_STORAGE_PROVIDER: ${{ secrets.CLOUD_STORAGE_PROVIDER }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_UPLOAD_PRESET: ${{ secrets.CLOUDINARY_UPLOAD_PRESET }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_MEDIA_BUCKET: ${{ secrets.SUPABASE_MEDIA_BUCKET }}
+        run: |
+          {
+            echo "ONESIGNAL_APP_ID=${ONESIGNAL_APP_ID}"
+            echo "ONESIGNAL_REST_API_KEY=${ONESIGNAL_REST_API_KEY}"
+            echo "CLOUD_STORAGE_PROVIDER=${CLOUD_STORAGE_PROVIDER:-cloudinary}"
+            echo "CLOUDINARY_CLOUD_NAME=${CLOUDINARY_CLOUD_NAME}"
+            echo "CLOUDINARY_UPLOAD_PRESET=${CLOUDINARY_UPLOAD_PRESET}"
+            echo "SUPABASE_URL=${SUPABASE_URL}"
+            echo "SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}"
+            echo "SUPABASE_MEDIA_BUCKET=${SUPABASE_MEDIA_BUCKET:-couple-media}"
+          } > .env
+
+      - name: Hydrate Android Gradle wrapper & resources without overwriting custom files
+        run: |
+          flutter create --platforms=android --org com.couplemt.app --project-name couple_mt /tmp/android_tpl
+          cp -rn /tmp/android_tpl/android/* android/
+          chmod +x android/gradlew
+          rm -rf /tmp/android_tpl
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze Dart code
+        run: flutter analyze --no-fatal-infos
+
+      - name: Build Release APK
+        run: flutter build apk --release --dart-define-from-file=.env
+
+      - name: Prepare Couple-MT.apk
+        run: cp build/app/outputs/flutter-apk/app-release.apk Couple-MT.apk
+
+      - name: Extract APK SHA-1 Fingerprint
+        id: sha1
+        run: |
+          SHA1=$(keytool -printcert -jarfile Couple-MT.apk | grep -i "SHA1:" | head -n 1 | awk '{print $2}')
+          echo "sha1=${SHA1}" >> "$GITHUB_OUTPUT"
+          echo "### APK SHA-1 Fingerprint (Add to Firebase Android App)" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`${SHA1}\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Couple-MT-APK
+          path: Couple-MT.apk
+          retention-days: 30
+
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: Couple MT Latest APK
+          body: |
+            Automated Android release build from `main`.
+
+            **APK SHA-1 Fingerprint (paste into Firebase Console -> Project Settings -> Android app -> Add fingerprint for Google Sign-In):**
+            `${{ steps.sha1.outputs.sha1 }}`
+          files: Couple-MT.apk
+          make_latest: true

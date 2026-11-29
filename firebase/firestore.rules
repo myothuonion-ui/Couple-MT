@@ -1,0 +1,94 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper Functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAuthorized() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return isAuthorized() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function mediaAccess() {
+      return get(/databases/$(database)/documents/app_settings/media_access).data;
+    }
+
+    // 1. Users: Manual creation only in Firebase Console; no role tampering allowed
+    match /users/{uid} {
+      allow read: if isAuthorized();
+      allow create, delete: if false;
+      allow update: if isAuthorized()
+        && request.auth.uid == uid
+        && request.resource.data.role == resource.data.role;
+    }
+
+    // 2. App Settings
+    match /app_settings/media_access {
+      allow read: if isAuthorized();
+      allow write: if isAdmin();
+    }
+
+    match /app_settings/couple_profile {
+      allow read, write: if isAuthorized();
+    }
+
+    // 3. Private 1-on-1 Messages
+    match /messages/{messageId} {
+      allow read: if isAuthorized();
+      allow create: if isAuthorized()
+        && request.resource.data.senderId == request.auth.uid;
+      // Partner can only mark read receipt; sender can update/delete own message
+      allow update: if isAuthorized() && (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead', 'readAt']) ||
+        resource.data.senderId == request.auth.uid
+      );
+      allow delete: if isAuthorized() && resource.data.senderId == request.auth.uid;
+    }
+
+    // 4. Shared Offline-First Notes & Checklists
+    match /notes/{noteId} {
+      allow read, write: if isAuthorized();
+    }
+
+    // 5. Live Locations (only own doc; must respect admin toggle when turning ON)
+    match /locations/{uid} {
+      allow read: if isAuthorized();
+      allow write: if isAuthorized()
+        && request.auth.uid == uid
+        && (
+          request.resource.data.isSharing == false ||
+          mediaAccess().allow_location_sharing == true
+        );
+    }
+
+    // 6. Shared Cloud Media Vault (enforced by Admin toggles at DB level)
+    match /media_items/{mediaId} {
+      allow read: if isAuthorized() && (
+        (resource.data.type == 'photo' && mediaAccess().allow_photos == true) ||
+        (resource.data.type == 'video' && mediaAccess().allow_videos == true) ||
+        isAdmin()
+      );
+      allow create: if isAuthorized()
+        && request.resource.data.uploadedBy == request.auth.uid
+        && (
+          (request.resource.data.type == 'photo' && mediaAccess().allow_photos == true) ||
+          (request.resource.data.type == 'video' && mediaAccess().allow_videos == true)
+        );
+      allow delete: if isAuthorized()
+        && (resource.data.uploadedBy == request.auth.uid || isAdmin());
+    }
+
+    // Default Deny All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
