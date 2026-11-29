@@ -18,7 +18,7 @@ final myLocationDocProvider = StreamProvider<UserLocation?>((ref) {
       .collection('locations')
       .doc(me.uid)
       .snapshots()
-      .map(UserLocation.fromFirestore)
+      .map<UserLocation?>(UserLocation.fromFirestore)
       .transform(
         StreamTransformer<UserLocation?, UserLocation?>.fromHandlers(
           handleError: (_, __, sink) => sink.add(null),
@@ -38,7 +38,7 @@ final partnerLocationDocProvider = StreamProvider<UserLocation?>((ref) {
       .collection('locations')
       .doc(partnerUid)
       .snapshots()
-      .map(UserLocation.fromFirestore)
+      .map<UserLocation?>(UserLocation.fromFirestore)
       .transform(
         StreamTransformer<UserLocation?, UserLocation?>.fromHandlers(
           handleError: (_, __, sink) => sink.add(null),

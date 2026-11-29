@@ -65,8 +65,12 @@ jobs:
 
       - name: Hydrate Android Gradle wrapper & resources without overwriting custom files
         run: |
-          flutter create --platforms=android --org com.couplemt.app --project-name couple_mt /tmp/android_tpl
-          cp -rn /tmp/android_tpl/android/* android/
+          flutter create --platforms=android --org com.couplemt --project-name app /tmp/android_tpl
+          mkdir -p android/gradle/wrapper android/app/src/main
+          cp -n /tmp/android_tpl/android/gradlew android/gradlew
+          cp -n /tmp/android_tpl/android/gradlew.bat android/gradlew.bat
+          cp -n /tmp/android_tpl/android/gradle/wrapper/gradle-wrapper.jar android/gradle/wrapper/gradle-wrapper.jar
+          cp -rn /tmp/android_tpl/android/app/src/main/res android/app/src/main/
           chmod +x android/gradlew
           rm -rf /tmp/android_tpl
 
@@ -85,7 +89,13 @@ jobs:
       - name: Extract APK SHA-1 Fingerprint
         id: sha1
         run: |
-          SHA1=$(keytool -printcert -jarfile Couple-MT.apk | grep -i "SHA1:" | head -n 1 | awk '{print $2}')
+          SHA1=""
+          if [ -f "$HOME/.android/debug.keystore" ]; then
+            SHA1=$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android -keypass android 2>/dev/null | grep -i "SHA1:" | head -n 1 | awk '{print $2}' || true)
+          fi
+          if [ -z "$SHA1" ]; then
+            SHA1=$(keytool -printcert -jarfile Couple-MT.apk 2>/dev/null | grep -i "SHA1:" | head -n 1 | awk '{print $2}' || true)
+          fi
           echo "sha1=${SHA1}" >> "$GITHUB_OUTPUT"
           echo "### APK SHA-1 Fingerprint (Add to Firebase Android App)" >> "$GITHUB_STEP_SUMMARY"
           echo "\`${SHA1}\`" >> "$GITHUB_STEP_SUMMARY"

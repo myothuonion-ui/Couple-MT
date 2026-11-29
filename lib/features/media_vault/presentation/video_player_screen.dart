@@ -21,7 +21,7 @@ class VideoPlayerScreen extends StatefulWidget {
 }
 
 class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
-  late final VideoPlayerController _videoController;
+  VideoPlayerController? _videoController;
   ChewieController? _chewieController;
   String? _error;
 
@@ -33,15 +33,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   Future<void> _initPlayer() async {
     try {
-      _videoController = widget.localFile != null
+      final controller = widget.localFile != null
           ? VideoPlayerController.file(widget.localFile!)
           : VideoPlayerController.networkUrl(Uri.parse(widget.networkUrl!));
+      _videoController = controller;
 
-      await _videoController.initialize();
+      await controller.initialize();
       if (!mounted) return;
 
       _chewieController = ChewieController(
-        videoPlayerController: _videoController,
+        videoPlayerController: controller,
         autoPlay: true,
         looping: false,
       );
@@ -56,7 +57,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   @override
   void dispose() {
     _chewieController?.dispose();
-    _videoController.dispose();
+    _videoController?.dispose();
     super.dispose();
   }
 
