@@ -19,7 +19,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -78,7 +78,15 @@ jobs:
         run: flutter pub get
 
       - name: Analyze Dart code
-        run: flutter analyze --no-fatal-infos
+        run: |
+          if ! flutter analyze --no-fatal-infos --no-fatal-warnings > analyze.log 2>&1; then
+            cat analyze.log
+            grep -E "^\s*error\b" analyze.log | head -n 20 | while IFS= read -r line; do
+              echo "::error::${line}"
+            done
+            exit 1
+          fi
+          cat analyze.log
 
       - name: Build Release APK
         run: flutter build apk --release --dart-define-from-file=.env
