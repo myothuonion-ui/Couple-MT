@@ -22,6 +22,13 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
 
   static const _fallbackCenter = LatLng(16.8409, 96.1735); // Yangon default
 
+  static const ColorFilter _darkMapFilter = ColorFilter.matrix(<double>[
+    -0.82, 0, 0, 0, 235,
+    0, -0.82, 0, 0, 235,
+    0, 0, -0.78, 0, 245,
+    0, 0, 0, 1, 0,
+  ]);
+
   void _moveTo(LatLng target) {
     _mapController.move(target, 15);
   }
@@ -112,10 +119,6 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
         ),
     ];
 
-    final tileUrl = isDark
-        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-        : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
-
     return Stack(
       children: [
         FlutterMap(
@@ -126,9 +129,14 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
           ),
           children: [
             TileLayer(
-              urlTemplate: tileUrl,
-              subdomains: const ['a', 'b', 'c', 'd'],
+              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
               userAgentPackageName: 'com.couplemt.app',
+              tileBuilder: isDark
+                  ? (context, tileWidget, tile) => ColorFiltered(
+                        colorFilter: _darkMapFilter,
+                        child: tileWidget,
+                      )
+                  : null,
             ),
             MarkerLayer(markers: markers),
           ],
